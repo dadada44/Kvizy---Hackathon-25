@@ -1,10 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-
-	interface Message {
-		role: 'user' | 'assistant';
-		content: string;
-	}
+	import type { Message } from '$lib/stores/chatStore';
 
 	import { quizStore, createSampleQuestions } from '$lib/stores/quizStore';
 	import { unitStore } from '$lib/stores/unitStore';
@@ -29,6 +25,28 @@
 			console.log('Chatbot je připraven k použití');
 		}
 	});
+
+	function formatTime(iso: string) {
+		try {
+			return new Date(iso).toLocaleString('cs-CZ', { dateStyle: 'short', timeStyle: 'short' });
+		} catch (e) {
+			return iso;
+		}
+	}
+
+	function getName(m: Message) {
+		return m.name ?? (m.role === 'assistant' ? 'Daruna' : 'Vy');
+	}
+
+	function getInitials(m: Message) {
+		const name = getName(m);
+		return name
+			.split(' ')
+			.map((p) => p[0])
+			.join('')
+			.slice(0, 2)
+			.toUpperCase();
+	}
 
 	// Funkce pro odeslání zprávy
 	async function sendMessage(): Promise<void> {
@@ -171,14 +189,15 @@
 <div class="fixed bottom-4 right-4 z-50">
 	{#if isOpen}
 		<div class="bg-white rounded-lg shadow-2xl w-96 h-[600px] flex flex-col border border-gray-200">
-			<div class="bg-blue-600 text-white p-4 rounded-t-lg flex justify-between items-center">
+			<!-- Header -->
+			<div class="px-4 py-3 bg-white border-b border-gray-100 flex items-center justify-between rounded-t-lg">
 				<div>
-					<h3 class="font-semibold text-lg">AI Asistent</h3>
-					<p class="text-xs text-blue-100">Pomoc s učením</p>
+					<h4 class="text-sm font-semibold text-gray-900">AI CHAT</h4>
+					<p class="text-xs text-gray-500">Pomoc s učením</p>
 				</div>
 				<button
 					onclick={toggleChat}
-					class="text-white hover:text-gray-200 transition-colors p-1"
+					class="text-gray-400 hover:text-gray-600 transition-colors p-1"
 					aria-label="Zavřít chat"
 				>
 					<svg
@@ -198,21 +217,47 @@
 				</button>
 			</div>
 
-			<div bind:this={chatContainer} class="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+			<!-- Messages -->
+			<div bind:this={chatContainer} class="flex-1 overflow-y-auto p-4 bg-gray-50 space-y-4">
 				{#each messages as message}
-					<div class="flex {message.role === 'user' ? 'justify-end' : 'justify-start'}">
-						<div
-							class="max-w-[80%] rounded-lg px-4 py-2 {message.role === 'user'
-								? 'bg-blue-600 text-white'
-								: 'bg-white text-gray-800 border border-gray-200'}"
-						>
-							<p class="text-sm whitespace-pre-wrap">{message.content}</p>
-						</div>
+					<div class="flex items-end {message.role === 'user' ? 'justify-end' : 'justify-start'}">
+						{#if message.role === 'assistant'}
+							<div class="flex items-start space-x-3 max-w-[90%]">
+								<div class="flex-shrink-0">
+									<div class="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-semibold">{getInitials(message)}</div>
+								</div>
+								<div>
+									<div class="flex items-center space-x-2 text-xs text-gray-500">
+										<span class="font-semibold text-gray-900">{getName(message)}</span>
+										<span>•</span>
+										<time class="text-gray-400">{formatTime(message.createdAt)}</time>
+									</div>
+									<div class="mt-1 bg-white text-gray-800 border border-gray-200 rounded-lg px-4 py-2 shadow-sm">
+										<p class="text-sm whitespace-pre-wrap">{message.content}</p>
+									</div>
+								</div>
+							</div>
+						{:else}
+							<div class="flex items-end space-x-3 max-w-[90%]">
+								<div>
+									<div class="bg-blue-600 text-white rounded-lg px-4 py-2">
+										<p class="text-sm whitespace-pre-wrap">{message.content}</p>
+									</div>
+									<div class="text-xs text-gray-400 text-right mt-1">{formatTime(message.createdAt)}</div>
+								</div>
+								<div class="flex-shrink-0">
+									<div class="w-8 h-8 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center font-semibold">{getInitials(message)}</div>
+								</div>
+							</div>
+						{/if}
 					</div>
 				{/each}
 
 				{#if isLoading}
-					<div class="flex justify-start">
+					<div class="flex items-start space-x-3">
+						<div class="flex-shrink-0">
+							<div class="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-semibold">AI</div>
+						</div>
 						<div class="bg-white text-gray-800 border border-gray-200 rounded-lg px-4 py-2">
 							<div class="flex space-x-1">
 								<div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
@@ -230,8 +275,9 @@
 				{/if}
 			</div>
 
+			<!-- Input area -->
 			<div class="p-4 border-t border-gray-200 bg-white rounded-b-lg">
-				<div class="flex space-x-2">
+				<div class="flex space-x-2 items-end">
 					<textarea
 						bind:value={inputMessage}
 						onkeypress={handleKeyPress}
@@ -246,9 +292,10 @@
 						class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
 						aria-label="Odeslat zprávu"
 					>
+						<span class="mr-2">Odeslat</span>
 						<svg
 							xmlns="http://www.w3.org/2000/svg"
-							class="h-5 w-5"
+							class="h-4 w-4"
 							fill="none"
 							viewBox="0 0 24 24"
 							stroke="currentColor"
@@ -301,5 +348,15 @@
 
 	.animate-bounce {
 		animation: bounce 1s infinite;
+	}
+
+	/* Thin, subtle custom scrollbar for better visual */
+	div::-webkit-scrollbar {
+		width: 8px;
+	}
+
+	div::-webkit-scrollbar-thumb {
+		background-color: rgba(0, 0, 0, 0.08);
+		border-radius: 8px;
 	}
 </style>
